@@ -162,7 +162,7 @@ if __name__ == "__main__":
     f3d = os.path.join(a.out, f"zoom3d_{tag}.png")
     # parallel view mostly down the rope axis, so the reconnection plane faces the viewer
     render(acts, f3d, cen, cen + np.array([1.6, 1.3, 4.0]), (0, 1, 0), size=(1400, 1400),
-           parallel=1.0, fit=1.15)
+           parallel=1.0, fit=0.85, axes=bounds, fontsize=60)
 
     # ---------------- (b)-(d) slice, (e) profiles
     fig = plt.figure(figsize=(15, 10.5))

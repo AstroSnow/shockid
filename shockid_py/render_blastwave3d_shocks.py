@@ -57,6 +57,7 @@ VIEWS = ["all", "cutaway", "nonfast", "fastmach"]
 MACH_RANGE = (1.03, 3.5)          # fast Mach colour range; coloured by log10(M-1)
 LOGM = (np.log10(MACH_RANGE[0] - 1), np.log10(MACH_RANGE[1] - 1))
 MACH_CMAP = "plasma"
+AXES_FONT = 46          # px; the renders are reduced ~4x in the paper figure
 B0 = np.array([1.0, 1.0, 1.0])/np.sqrt(3.0)
 # camera offset from the domain centre; the cutaway removes the octant facing it
 CAM = np.array([3.1, 1.35, -1.75])
@@ -206,7 +207,103 @@ def slice_actor(img2d, plane, pos, coords_u, coords_v, zcut, lut):
     return a
 
 
-def render(actors, fname, bounds, size=(1200, 1200)):
+def _ticklabel(v, span):
+    if abs(v) < 1e-6*span:
+        return "0"
+    s = f"{v:.2f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def _to_display(ren, p):
+    ren.SetWorldPoint(p[0], p[1], p[2], 1.0)
+    ren.WorldToDisplay()
+    return np.array(ren.GetDisplayPoint()[:2])
+
+
+def add_axes(ren, win, bounds, nlab=3, fontsize=26, ticklen=None, titles=("x", "y", "z"),
+             skip=()):
+    """Minimal axes on the bounding box, placed after the camera is set (call after a first
+    win.Render()). For each axis the box edge that is lowest on screen is used (the left-most
+    one for an axis that runs vertically on screen); these are always visible silhouette
+    edges. nlab evenly spaced tick labels (the two extents and, for nlab = 3, the midpoint)
+    and the axis title are offset perpendicular to the edge on screen, away from the box, so
+    labels of edges that meet at a corner do not overlap. Axes in `skip` are not drawn."""
+    ticklen = 0.45*fontsize if ticklen is None else ticklen
+    b = np.asarray(bounds, float).reshape(3, 2)
+    ctr = _to_display(ren, b.mean(1))
+    pts2d = vtk.vtkPoints()
+    lines = vtk.vtkCellArray()
+    # candidate edges of every axis, and which axis runs closest to vertical on screen
+    cands, steep = {}, {}
+    for i in range(3):
+        j, k = [a for a in range(3) if a != i]
+        cand = []
+        for bj in b[j]:
+            for bk in b[k]:
+                p0 = np.empty(3); p0[i], p0[j], p0[k] = b[i, 0], bj, bk
+                p1 = p0.copy(); p1[i] = b[i, 1]
+                cand.append((p0, p1, _to_display(ren, p0), _to_display(ren, p1)))
+        cands[i] = cand
+        e = cand[0][3] - cand[0][2]
+        steep[i] = abs(e[1])/(np.linalg.norm(e) + 1e-12)
+    vert = max(steep, key=steep.get)
+    placed = []                                   # display positions of labels so far
+    for i in range(3):
+        if i in skip:
+            continue
+        key = (lambda c: c[2][0] + c[3][0]) if i == vert else (lambda c: c[2][1] + c[3][1])
+        p0, p1, d0, d1 = min(cands[i], key=key)
+        e = d1 - d0
+        ln = np.linalg.norm(e)
+        if ln < 1e-6:
+            continue
+        nl = nlab if ln > 5*fontsize else 2       # short on screen: label the extents only
+        nrm = np.array([-e[1], e[0]])/ln
+        if np.dot(nrm, 0.5*(d0 + d1) - ctr) < 0:
+            nrm = -nrm
+        for f, v in zip(np.linspace(0, 1, nl), np.linspace(b[i, 0], b[i, 1], nl)):
+            ds = d0 + f*e
+            a_ = pts2d.InsertNextPoint(ds[0], ds[1], 0)
+            b_ = pts2d.InsertNextPoint(ds[0] + ticklen*nrm[0], ds[1] + ticklen*nrm[1], 0)
+            lines.InsertNextCell(2); lines.InsertCellPoint(a_); lines.InsertCellPoint(b_)
+            txt = _ticklabel(v, b[i, 1] - b[i, 0])
+            off = nrm*(ticklen + 0.9*fontsize)
+            hw = 0.3*fontsize*len(txt)            # approximate half-width of the text box
+            for _ in range(4):                    # push away from labels already placed
+                c = ds + off
+                if all(abs(c[0] - q[0]) > hw + qh + 0.2*fontsize or abs(c[1] - q[1]) > 1.1*fontsize
+                       for q, qh in placed):
+                    break
+                off = off + nrm*0.8*fontsize
+            placed.append((ds + off, hw))
+            ren.AddActor(_billboard(p0 + f*(p1 - p0), txt, off, fontsize, False))
+        # title beyond the middle label, nudged along the edge so it does not sit on it
+        off = nrm*(ticklen + 2.2*fontsize) + 0.12*e
+        ren.AddActor(_billboard(0.5*(p0 + p1), titles[i], off, int(fontsize*1.15), True))
+    pd = vtk.vtkPolyData(); pd.SetPoints(pts2d); pd.SetLines(lines)
+    m = vtk.vtkPolyDataMapper2D(); m.SetInputData(pd)
+    a = vtk.vtkActor2D(); a.SetMapper(m)
+    a.GetProperty().SetColor(0.3, 0.3, 0.3); a.GetProperty().SetLineWidth(1.5)
+    ren.AddActor2D(a)
+
+
+def _billboard(pos, text, offset, fontsize, italic):
+    t = vtk.vtkBillboardTextActor3D()
+    t.SetInput(text)
+    t.SetPosition(*pos)
+    t.SetDisplayOffset(int(round(offset[0])), int(round(offset[1])))
+    tp = t.GetTextProperty()
+    tp.SetFontSize(fontsize)
+    tp.SetColor(0.1, 0.1, 0.1)
+    tp.SetJustificationToCentered()
+    tp.SetVerticalJustificationToCentered()
+    tp.SetItalic(italic)
+    tp.SetFontFamilyToArial()
+    t.ForceOpaqueOn()
+    return t
+
+
+def render(actors, fname, bounds, size=(1200, 1200), axes=True, fontsize=None):
     ren = vtk.vtkRenderer()
     ren.SetBackground(1, 1, 1)
     for a in actors:
@@ -222,17 +319,22 @@ def render(actors, fname, bounds, size=(1200, 1200)):
     ren.SetOcclusionRatio(0.0)
     # fixed camera for every snapshot so the expansion is comparable
     cx, cy, cz = [(bounds[2*i] + bounds[2*i + 1])/2 for i in range(3)]
+    if axes:
+        cy -= 0.06          # aim slightly below the centre: room for the axis labels at the bottom
     cam = ren.GetActiveCamera()
     cam.SetFocalPoint(cx, cy, cz)
     cam.SetPosition(cx + CAM[0], cy + CAM[1], cz + CAM[2])
     cam.SetViewUp(0, 1, 0)
-    cam.SetViewAngle(30)
+    cam.SetViewAngle(36 if axes else 30)
     ren.ResetCameraClippingRange()
     light = vtk.vtkLight()
     light.SetLightTypeToCameraLight()
     light.SetPosition(0.4, 1, 1)
     ren.AddLight(light)
     win.Render()
+    if axes:
+        add_axes(ren, win, bounds, fontsize=AXES_FONT if fontsize is None else fontsize)
+        win.Render()
     w2i = vtk.vtkWindowToImageFilter()
     w2i.SetInput(win)
     w2i.ReadFrontBufferOff()

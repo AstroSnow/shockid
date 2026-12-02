@@ -54,17 +54,25 @@ if __name__ == "__main__":
             ax.set_xticks([]); ax.set_yticks([])
             for s in ax.spines.values():
                 s.set_visible(False)
-            ax.text(0.02, 0.98, f"({next(letters)})", transform=ax.transAxes, fontsize=8, va="top")
+            ax.text(0.98, 0.98, f"({next(letters)})", transform=ax.transAxes, fontsize=8, va="top", ha="right")
             if i == 0:
                 ax.set_title(rf"$t = {DT*t:.2f}$", fontsize=9)
             if j == 0:
                 ax.set_ylabel(lab, fontsize=9)
-                R.draw_b0(ax, x0=0.12, y0=0.06, L=0.16, fs=8)
-    # legend (rows 0-1) and Mach colour bar (row 2)
+    # legend (rows 0-1) with the projected B0 direction below it, and Mach colour bar (row 2)
     lax = fig.add_subplot(gs[0:2, ncol])
     lax.axis("off")
     hnd = [Line2D([], [], ls="", marker="o", ms=5, color=rgb, label=l) for l, rgb in R.STYLE.values()]
     lax.legend(handles=hnd, loc="center left", frameon=False, fontsize=7.5, handletextpad=0.3)
+    # B0 direction in a square inset, so that its angle on the page matches the renders
+    fw, fh = fig.get_size_inches()
+    lb = lax.get_position()
+    side = 0.55                                   # inches
+    bax = fig.add_axes([lb.x0 + 0.1*lb.width, lb.y0 + 0.02, side/fw, side/fh])
+    bax.axis("off")
+    R.draw_b0(bax, x0=0.75, y0=0.15, L=0.6, fs=8)
+    bax.text(0.5, -0.05, "(projected)", transform=bax.transAxes, fontsize=6.5,
+             ha="center", va="top")
     cax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
     bb = fig.add_subplot(gs[2, ncol]).get_position()
     fig.axes[-1].remove()

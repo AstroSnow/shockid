@@ -22,7 +22,7 @@ from vtkmodules.util.numpy_support import numpy_to_vtk
 
 import run_kink_shockid as K
 import kink_shock_diagnostics as D
-from render_blastwave3d_shocks import points_actor, outline_actor, STYLE
+from render_blastwave3d_shocks import points_actor, outline_actor, STYLE, add_axes
 
 OUT = f"/home/snow/Documents/shockid_dev/shock_figures/kink_{K.RUN}"
 XY = 1.3
@@ -53,8 +53,9 @@ def image_actor_iso(vol, origin, spacing, level, rgb, opacity):
 
 
 def render(actors, fname, focal, campos, viewup=(0, 1, 0), size=SIZE, angle=20, parallel=None,
-           fit=None):
-    """fit: if a zoom factor is given, frame all actors (ResetCamera) and apply that zoom."""
+           fit=None, axes=None, fontsize=26):
+    """fit: if a zoom factor is given, frame all actors (ResetCamera) and apply that zoom.
+    axes: box bounds to label with minimal x, y, z axes (see add_axes)."""
     ren = vtk.vtkRenderer()
     ren.SetBackground(1, 1, 1)
     for a in actors:
@@ -81,6 +82,9 @@ def render(actors, fname, focal, campos, viewup=(0, 1, 0), size=SIZE, angle=20, 
         cam.Zoom(fit)
     ren.ResetCameraClippingRange()
     win.Render()
+    if axes is not None:
+        add_axes(ren, win, axes, fontsize=fontsize)
+        win.Render()
     w2i = vtk.vtkWindowToImageFilter()
     w2i.SetInput(win)
     w2i.ReadFrontBufferOff()
@@ -126,7 +130,8 @@ def render_snapshot(t, out, jiso=JISO, types=None):
     suffix = "" if set(types) == set(D.TYPES) else "_" + "_".join(types)
     g, pts = load_points(t)
     j, origin, spacing, tp = current_volume(t)
-    zlo, zhi = g["z"][0], g["z"][-1]
+    dzc = g["z"][1] - g["z"][0]
+    zlo, zhi = g["z"][0] - dzc/2, g["z"][-1] + dzc/2       # cell edges: the domain is -10 <= z <= 10
     bounds = (-XY, XY, -XY, XY, zlo, zhi)
     focal = (0.0, 0.0, 0.0)
     campos = (16.0, 30.0, 4.0)                  # mostly along +y, rope axis (z) horizontal
@@ -148,7 +153,7 @@ def render_snapshot(t, out, jiso=JISO, types=None):
             if rb.any():
                 acts.append(points_actor(xyz[rb], (0.95, 0.75, 0.10), size=12))
         render(acts, os.path.join(out, f"kink3d_{view}{suffix}_{t:04d}.png"), focal, campos, viewup,
-               parallel=3.3)
+               parallel=3.75, axes=bounds, fontsize=36)
     return tp, counts
 
 
