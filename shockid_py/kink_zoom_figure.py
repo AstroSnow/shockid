@@ -113,6 +113,8 @@ if __name__ == "__main__":
     ap.add_argument("--centre", type=float, nargs=3, default=[0.1, 0.2, 0.62])
     ap.add_argument("--half", type=float, nargs=3, default=[0.45, 0.45, 0.6])
     ap.add_argument("--zslice", type=float, default=None, help="z of the 2D slice (default: centre)")
+    ap.add_argument("--msiso", type=float, default=MSISO, help="sonic Mach number of the 3D outflow surface")
+    ap.add_argument("--jiso", type=float, default=JISO, help="|J| of the 3D current-sheet surface")
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -131,8 +133,8 @@ if __name__ == "__main__":
     bounds = (x[0], x[-1], y[0], y[-1], z[0], z[-1])
     spacing = (x[1] - x[0], y[1] - y[0], z[1] - z[0])
     acts = [outline_actor(bounds),
-            image_actor_iso(j, (x[0], y[0], z[0]), spacing, JISO, (0.95, 0.6, 0.2), 0.45),
-            image_actor_iso(ms, (x[0], y[0], z[0]), spacing, MSISO, (0.3, 0.55, 0.95), 0.3)]
+            image_actor_iso(j, (x[0], y[0], z[0]), spacing, a.jiso, (0.95, 0.6, 0.2), 0.45),
+            image_actor_iso(ms, (x[0], y[0], z[0]), spacing, a.msiso, (0.3, 0.55, 0.95), 0.3)]
     # field lines seeded on a line across the strongest part of the sheet at the slice
     zc = a.centre[2] if a.zslice is None else a.zslice
     kz = int(np.argmin(np.abs(z - zc)))

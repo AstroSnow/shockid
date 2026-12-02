@@ -24,7 +24,7 @@ import run_kink_shockid as K
 import kink_shock_diagnostics as D
 from render_blastwave3d_shocks import points_actor, outline_actor, STYLE
 
-OUT = "/home/snow/Documents/shockid_dev/shock_figures/kink_MHD_0"
+OUT = f"/home/snow/Documents/shockid_dev/shock_figures/kink_{K.RUN}"
 XY = 1.3
 JISO = 5.0
 SIZE = (2400, 760)
@@ -120,7 +120,7 @@ def current_volume(t, step=2):
     return j, origin, spacing, tp
 
 
-def render_snapshot(t, out):
+def render_snapshot(t, out, jiso=JISO):
     g, pts = load_points(t)
     j, origin, spacing, tp = current_volume(t)
     zlo, zhi = g["z"][0], g["z"][-1]
@@ -128,7 +128,7 @@ def render_snapshot(t, out):
     focal = (0.0, 0.0, 0.0)
     campos = (16.0, 30.0, 4.0)                  # mostly along +y, rope axis (z) horizontal
     viewup = (1.0, 0.0, 0.0)
-    sheets = lambda: image_actor_iso(j, origin, spacing, JISO, (0.95, 0.6, 0.2), 0.35)
+    sheets = lambda: image_actor_iso(j, origin, spacing, jiso, (0.95, 0.6, 0.2), 0.35)
     counts = {}
     for view in ("all", "shocklike"):
         acts = [outline_actor(bounds), sheets()]
@@ -153,8 +153,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--times", default="9")
     ap.add_argument("--out", default=OUT)
+    ap.add_argument("--jiso", type=float, default=JISO,
+                    help="|J| of the current-sheet isosurface (MHD_1: 8, as |J| = 5 also outlines the rope)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     for t in [int(s) for s in a.times.split(",")]:
-        tp, c = render_snapshot(t, a.out)
+        tp, c = render_snapshot(t, a.out, a.jiso)
         print(f"t = {tp:.1f}: (detections, shock-like, robust) {c}", flush=True)

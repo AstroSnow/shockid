@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Run shockid() on the 3D MHD kink-instability simulation (PIP, MHD_0; Murtas, Hillier & Snow
+Run shockid() on the 3D MHD kink-instability simulation (PIP runs MHD_0 / MHD_1, set KINK_RUN; Murtas, Hillier & Snow
 2024, ApJ 977, 108).
 
 PIP files hold conserved variables on a 510 x 510 x 882 grid indexed [z, y, x], including
@@ -23,8 +23,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shockid import shockid
 
-DATA_DIR = "/media/snow/store11/kink_instability/MHD_0"
-OUT_DIR = "/home/snow/Documents/shockid_dev/kink_MHD_0_shocks"
+# which run: MHD_0 (default) or MHD_1, set with the KINK_RUN environment variable
+RUN = os.environ.get("KINK_RUN", "MHD_0")
+DATA_DIR = "/media/snow/store11/kink_instability/" + RUN
+OUT_DIR = f"/home/snow/Documents/shockid_dev/kink_{RUN}_shocks"
 MARGIN = 7
 GAMMA = 5.0/3.0
 
@@ -84,7 +86,7 @@ if __name__ == "__main__":
         for k in ["fast", "slow", "int1", "int2", "int3", "int4"]:
             if len(sh[k]):
                 sh[k] = sh[k] + np.array([0, g["iy0"], g["ix0"]])
-        fn = os.path.join(a.out, f"Kink_MHD_0_t{t:04d}_shocks_a{a.avecyl}_db.h5")
+        fn = os.path.join(a.out, f"Kink_{RUN}_t{t:04d}_shocks_a{a.avecyl}_db.h5")
         with h5py.File(fn, "w") as hf:
             for k, v in sh.items():
                 hf.create_dataset(k, data=v)

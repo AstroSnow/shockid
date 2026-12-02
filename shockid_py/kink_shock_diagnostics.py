@@ -42,7 +42,7 @@ def current(d, g):
 
 
 def shockfile(t, out=K.OUT_DIR, avecyl=2):
-    return os.path.join(out, f"Kink_MHD_0_t{t:04d}_shocks_a{avecyl}_db.h5")
+    return os.path.join(out, f"Kink_{K.RUN}_t{t:04d}_shocks_a{avecyl}_db.h5")
 
 
 def diagnose(t, out=K.OUT_DIR):
