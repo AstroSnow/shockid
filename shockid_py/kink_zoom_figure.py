@@ -31,6 +31,7 @@ from render_blastwave3d_shocks import points_actor, outline_actor, STYLE
 from render_kink_shocks import image_actor_iso, render, OUT, JISO
 from shockid import shockLine
 
+NPROF = 3          # number of normal profiles shown in (e), (f)
 MSISO = 1.2        # sonic Mach number of the surface drawn around the outflow jet
 
 
@@ -116,6 +117,7 @@ if __name__ == "__main__":
     ap.add_argument("--msiso", type=float, default=MSISO, help="sonic Mach number of the 3D outflow surface")
     ap.add_argument("--jiso", type=float, default=JISO, help="|J| of the 3D current-sheet surface")
     ap.add_argument("--out", default=OUT)
+    ap.add_argument("--types", default=None, help="comma-separated shock types to show, e.g. slow")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     t = a.t
@@ -128,6 +130,11 @@ if __name__ == "__main__":
     ms = np.sqrt(d["vx"]**2 + d["vy"]**2 + d["vz"]**2)/cs
     det = detections_in_box(t, off, d["ro"].shape)
     tag = f"t{t:04d}_x{a.centre[0]:+.2f}_y{a.centre[1]:+.2f}_z{a.centre[2]:+.2f}"
+    shown = ["slow", "int3", "int4"]
+    if a.types is not None:
+        shown = a.types.split(",")
+        det = {k: v for k, v in det.items() if k in shown}
+        tag += "_" + "_".join(shown)
 
     # ---------------- (a) 3D close-up
     bounds = (x[0], x[-1], y[0], y[-1], z[0], z[-1])
@@ -195,15 +202,19 @@ if __name__ == "__main__":
         ax.set_aspect("equal")
         ax.set_xlabel("x"); ax.set_ylabel("y")
         ax.set_title(f"{title}, z = {z[kz]:.2f}", fontsize=10)
-    hnd = [Line2D([], [], ls="", marker="o", ms=6, mfc=STYLE[k][1], mec="k", label=f"{k} (shock-like)") for k in ("slow", "int3", "int4")]
-    hnd.append(Line2D([], [], ls="", marker=".", color="0.6", label=r"other detections ($B_n\approx 0$)"))
+    hnd = [Line2D([], [], ls="", marker="o", ms=6, mfc=STYLE[k][1], mec="k", label=f"{k} (shock-like)") for k in shown]
+    other = "other detections" if len(shown) > 1 else f"other {shown[0]} detections"
+    hnd.append(Line2D([], [], ls="", marker=".", color="0.6", label=other + r" ($B_n\approx 0$)"))
     fig.legend(handles=hnd, loc="upper center", ncol=4, frameon=False, fontsize=9, bbox_to_anchor=(0.5, 0.955))
 
     # (e) profiles across up to 4 shock-like detections in the slice
     axp = [fig.add_subplot(gs[1, c]) for c in (1, 2)]
     ds = dict(d, xgrid=x, ygrid=y, zgrid=z)
-    for n_, (k, l) in enumerate(slice_pts[:4]):
-        ld = shockLine(l, ds, avecyl=6, ndim=3)
+    # profiles of the NPROF shock-like detections in the slice with the largest density jump
+    lines = [(k, l, shockLine(l, ds, avecyl=6, ndim=3)) for k, l in slice_pts]
+    jump = lambda ld: max(ld["normarr"]["ro"][0], ld["normarr"]["ro"][-1])/min(ld["normarr"]["ro"][0], ld["normarr"]["ro"][-1])
+    lines.sort(key=lambda e: -jump(e[2]))
+    for n_, (k, l, ld) in enumerate(lines[:NPROF]):
         na, s = ld["normarr"], np.arange(-6, 7)
         c = plt.cm.tab10(n_)
         axp[0].plot(s, na["ro"]/na["ro"][0], "-", color=c, label=f"{k} ({x[l[2]]:.2f}, {y[l[1]]:.2f})")

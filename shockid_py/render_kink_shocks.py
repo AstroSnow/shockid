@@ -120,7 +120,10 @@ def current_volume(t, step=2):
     return j, origin, spacing, tp
 
 
-def render_snapshot(t, out, jiso=JISO):
+def render_snapshot(t, out, jiso=JISO, types=None):
+    """types: shock types to draw (default all); a subset adds e.g. _slow to the file names."""
+    types = list(D.TYPES) if types is None else types
+    suffix = "" if set(types) == set(D.TYPES) else "_" + "_".join(types)
     g, pts = load_points(t)
     j, origin, spacing, tp = current_volume(t)
     zlo, zhi = g["z"][0], g["z"][-1]
@@ -132,7 +135,7 @@ def render_snapshot(t, out, jiso=JISO):
     counts = {}
     for view in ("all", "shocklike"):
         acts = [outline_actor(bounds), sheets()]
-        for k in D.TYPES:
+        for k in types:
             xyz, sl, rb = pts[k]
             counts[k] = (len(xyz), int(sl.sum()), int(rb.sum()))
             if not len(xyz):
@@ -144,7 +147,7 @@ def render_snapshot(t, out, jiso=JISO):
                 acts.append(points_actor(xyz[sl], STYLE[k][1], size=9))
             if rb.any():
                 acts.append(points_actor(xyz[rb], (0.95, 0.75, 0.10), size=12))
-        render(acts, os.path.join(out, f"kink3d_{view}_{t:04d}.png"), focal, campos, viewup,
+        render(acts, os.path.join(out, f"kink3d_{view}{suffix}_{t:04d}.png"), focal, campos, viewup,
                parallel=3.3)
     return tp, counts
 
@@ -155,8 +158,9 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--jiso", type=float, default=JISO,
                     help="|J| of the current-sheet isosurface (MHD_1: 8, as |J| = 5 also outlines the rope)")
+    ap.add_argument("--types", default=None, help="comma-separated shock types to draw, e.g. slow")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     for t in [int(s) for s in a.times.split(",")]:
-        tp, c = render_snapshot(t, a.out, a.jiso)
+        tp, c = render_snapshot(t, a.out, a.jiso, None if a.types is None else a.types.split(","))
         print(f"t = {tp:.1f}: (detections, shock-like, robust) {c}", flush=True)

@@ -26,8 +26,8 @@ FIGDIR = "/home/snow/Documents/shockid_dev/shock_figures"
 SHOCKDIR = "/home/snow/Documents/shockid_dev"
 
 
-def render_path(run, view, t):
-    return os.path.join(FIGDIR, f"kink_{run}", f"kink3d_{view}_{t:04d}.png")
+def render_path(run, view, t, suffix=""):
+    return os.path.join(FIGDIR, f"kink_{run}", f"kink3d_{view}{suffix}_{t:04d}.png")
 
 
 def diag_path(run, t):
@@ -45,11 +45,14 @@ if __name__ == "__main__":
     ap.add_argument("--runs", nargs="+", default=["MHD_0:6,8,9,10"],
                     help="run:times[:jiso] entries, one column per run (jiso: |J| level of the renders)")
     ap.add_argument("--out", default=None, help="output png (default: in the figure folder)")
+    ap.add_argument("--types", default=None, help="comma-separated types, matching render_kink_shocks.py --types")
     a = ap.parse_args()
     spec = [r.split(":") for r in a.runs]
     runs = [(p[0], [int(s) for s in p[1].split(",")]) for p in spec]
     jiso = {p[0]: float(p[2]) if len(p) > 2 else JISO for p in spec}
-    imgs = {(run, v, t): plt.imread(render_path(run, v, t))
+    types = TYPES if a.types is None else a.types.split(",")
+    suffix = "" if a.types is None else "_" + "_".join(types)
+    imgs = {(run, v, t): plt.imread(render_path(run, v, t, suffix))
             for run, times in runs for t in times for v in ("all", "shocklike")}
     boxes = np.array([crop(i) for i in imgs.values()])
     r0, r1, c0, c1 = boxes[:, 0].min(), boxes[:, 1].max(), boxes[:, 2].min(), boxes[:, 3].max()
@@ -67,23 +70,25 @@ if __name__ == "__main__":
             with h5py.File(diag_path(run, t), "r") as dg:
                 tp = float(dg.attrs["time"])
                 n = {k: (int(len(dg[k + "_thBn"])), int(np.sum(dg[k + "_shocklike"])))
-                     for k in TYPES if k + "_thBn" in dg}
+                     for k in types if k + "_thBn" in dg}
             counts[run][f"{tp:.0f}"] = n
             tot = sum(v[0] for v in n.values())
             sl = sum(v[1] for v in n.values())
             for j, v in enumerate(("all", "shocklike")):
                 ax = axs[2*i + j, c]
                 ax.imshow(imgs[(run, v, t)][r0:r1, c0:c1])
-                lab = f"all {tot:,} detections" if v == "all" else f"{sl:,} shock-like detections"
+                what = "detections" if a.types is None else " + ".join(types) + " detections"
+                lab = f"all {tot:,} {what}" if v == "all" else f"{sl:,} shock-like {what}"
                 ax.text(0.0, 1.0, f"t = {tp:.0f}: {lab}", transform=ax.transAxes, fontsize=9, va="bottom")
-    jl = ", ".join(f"{jiso[r]:g} ({r.replace('_', ' ')})" for r, _ in runs) if len(set(jiso.values())) > 1 else f"{JISO:g}"
+    jl = ", ".join(f"{jiso[r]:g} ({r.replace('_', ' ')})" for r, _ in runs) if len(set(jiso.values())) > 1 else f"{list(jiso.values())[0]:g}"
     hnd = [Patch(color=(0.95, 0.6, 0.2), alpha=0.5, label=rf"$|\mathbf{{J}}| = $ {jl}")]
     hnd += [Line2D([], [], ls="", marker="o", ms=6, color=STYLE[k][1], label=f"{k} (shock-like)")
-            for k in ("slow", "int3")]
-    hnd += [Line2D([], [], ls="", marker=".", color="0.7", label=r"other detections ($\theta_{Bn}\approx 90^\circ$)")]
+            for k in (("slow", "int3") if a.types is None else types)]
+    other = "other detections" if a.types is None else "other " + " + ".join(types) + " detections"
+    hnd += [Line2D([], [], ls="", marker=".", color="0.7", label=other + r" ($\theta_{Bn}\approx 90^\circ$)")]
     fig.legend(handles=hnd, loc="lower center", ncol=4, frameon=False, fontsize=10)
     fig.tight_layout(rect=(0, 0.025, 1, 1))
-    name = "_".join(r for r, _ in runs)
+    name = "_".join(r for r, _ in runs) + suffix
     out = a.out or os.path.join(FIGDIR, f"kink3d_overview_{name}.png")
     fig.savefig(out, dpi=200)
     with open(out.replace(".png", "_counts.json"), "w") as f:
