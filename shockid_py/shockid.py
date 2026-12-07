@@ -135,12 +135,19 @@ def shockid(gridx, gridy, gridz, rog, vxg, vyg, vzg, bxg, byg, bzg, prg, ndim=2,
     if nproc == 1:
         shocks = shockClassLoop(0, np.size(col)-1, *args)
     else:
+        # The arrays in args are not sent to the workers: they are stored in a module global
+        # before the pool forks, so every worker inherits them (copy-on-write) and receives only
+        # a chunk index. Passing args through starmap would pickle every full-size array once per
+        # chunk in the parent, which dominates the run time for large grids.
         import multiprocessing as mp
-        pool = mp.get_context('fork').Pool(nproc)
-        print('using ', nproc, ' cores')
-        sol = pool.starmap(shockClassLoop, [(a, b) + args for a, b in chunkRanges(np.size(col), nproc)])
-        pool.close()
-        pool.join()
+        global _POOL_ARGS, _POOL_CHUNKS
+        _POOL_ARGS, _POOL_CHUNKS = args, chunkRanges(np.size(col), nproc)
+        try:
+            with mp.get_context('fork').Pool(nproc) as pool:    # fork AFTER the globals are set
+                print('using ', nproc, ' cores')
+                sol = pool.map(_poolChunk, range(len(_POOL_CHUNKS)), chunksize=1)
+        finally:
+            _POOL_ARGS = _POOL_CHUNKS = None
         shocks = {k: np.vstack([s[k] for s in sol]) for k in sol[0]}
     time2 = time.perf_counter()
     print('Finding shocks took ', time2-time1, ' on ', nproc, ' cores')
@@ -148,6 +155,17 @@ def shockid(gridx, gridy, gridz, rog, vxg, vyg, vzg, bxg, byg, bzg, prg, ndim=2,
 
 
 ###############################################################################
+# Arguments for the parallel classification loop, set by shockid() just before the pool forks.
+_POOL_ARGS = None
+_POOL_CHUNKS = None
+
+
+def _poolChunk(i):
+    """Worker entry point: classify chunk i using the inherited _POOL_ARGS."""
+    a, b = _POOL_CHUNKS[i]
+    return shockClassLoop(a, b, *_POOL_ARGS)
+
+
 def chunkRanges(n, nproc):
     """Inclusive (start, end) index pairs splitting range(n) over nproc workers.
     Empty chunks come back as (0, -1) so the worker loop does nothing."""
