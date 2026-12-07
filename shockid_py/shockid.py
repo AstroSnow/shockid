@@ -31,7 +31,7 @@ TRANS = {(1,2):'fast', (3,4):'slow', (1,3):'int1',
 
 ###############################################################################
 def shockid(gridx, gridy, gridz, rog, vxg, vyg, vzg, bxg, byg, bzg, prg, ndim=2, smthfac=0,
-            nproc=1, convl=0.0001, avecyl=2, normsmooth=0.0, dbproject=False, periodic=True,
+            nproc=1, convl=0.0001, avecyl=2, normsmooth=0.0, dbproject=True, periodic=True,
             shocktol=0.05, nbrsearch=1, plateau=0.05):
     """Find and classify shocks.
 
